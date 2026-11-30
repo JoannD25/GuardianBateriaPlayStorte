@@ -1,0 +1,60 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <!-- Fondo -->
+    <path
+        android:fillColor="#009688"
+        android:pathData="M0,0h512v512h-512z" />
+
+    <!-- Grupo principal escalado y centrado -->
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="1.08"
+        android:scaleY="1.08">
+
+        <!-- Batería: interior oscuro -->
+        <path
+            android:fillColor="#173F35"
+            android:pathData="M188,118 H286 A24,24 0 0 1 310,142 V336 A24,24 0 0 1 286,360 H188 A24,24 0 0 1 164,336 V142 A24,24 0 0 1 188,118 Z" />
+
+        <!-- Batería: nivel de carga -->
+        <path
+            android:fillColor="#3FD9B0"
+            android:pathData="M164,202 H310 V336 A24,24 0 0 1 286,360 H188 A24,24 0 0 1 164,336 Z" />
+
+        <!-- Batería: marco exterior -->
+        <path
+            android:fillColor="#E7F1EE"
+            android:fillType="evenOdd"
+            android:pathData="M188,104 H286 A38,38 0 0 1 324,142 V336 A38,38 0 0 1 286,374 H188 A38,38 0 0 1 150,336 V142 A38,38 0 0 1 188,104 Z M188,118 H286 A24,24 0 0 1 310,142 V336 A24,24 0 0 1 286,360 H188 A24,24 0 0 1 164,336 V142 A24,24 0 0 1 188,118 Z" />
+
+        <!-- Batería: borne superior -->
+        <path
+            android:fillColor="#E7F1EE"
+            android:pathData="M214,104 V96 A10,10 0 0 1 224,86 H250 A10,10 0 0 1 260,96 V104 Z" />
+
+        <!-- Recorte verde alrededor del escudo para separar visualmente -->
+        <path
+            android:fillColor="#009688"
+            android:pathData="M332,238 L394,264 A12,12 0 0 1 401,275 V330 A96,96 0 0 1 332,422 A96,96 0 0 1 263,330 V275 A12,12 0 0 1 270,264 Z" />
+
+        <!-- Escudo -->
+        <path
+            android:fillColor="#E7F1EE"
+            android:pathData="M332,252 L382,273 A8,8 0 0 1 387,280 V326 A82,82 0 0 1 332,404 A82,82 0 0 1 277,326 V280 A8,8 0 0 1 282,273 Z" />
+
+        <!-- Palomita de verificación dentro del escudo -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M306,326 L324,344 L360,306"
+            android:strokeColor="#009688"
+            android:strokeWidth="15"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+    </group>
+</vector>

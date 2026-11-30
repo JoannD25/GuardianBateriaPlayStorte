@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guardián de Batería</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: una columna estrecha de teléfono con tres vistas (principal, configuración, acerca de). */
+:root {
+  color-scheme: light;
+  --bg: #EDF2F0;
+  --surface: #FFFFFF;
+  --surface-2: #E1EAE7;
+  --fg: #10201C;
+  --muted: #4F625C;
+  --line: #C6D4CF;
+  --accent: #0B7A63;
+  --accent-fg: #FFFFFF;
+  --good: #0B7A63;
+  --warn: #B45309;
+  --crit: #C62828;
+  --crit-bg: #FDECEA;
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #09110F;
+    --surface: #111C19;
+    --surface-2: #1A2A25;
+    --fg: #E7F1EE;
+    --muted: #93A8A1;
+    --line: #24362F;
+    --accent: #3FD9B0;
+    --accent-fg: #04251C;
+    --good: #3FD9B0;
+    --warn: #F4B04A;
+    --crit: #FF6B5E;
+    --crit-bg: #2A1412;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #09110F;
+  --surface: #111C19;
+  --surface-2: #1A2A25;
+  --fg: #E7F1EE;
+  --muted: #93A8A1;
+  --line: #24362F;
+  --accent: #3FD9B0;
+  --accent-fg: #04251C;
+  --good: #3FD9B0;
+  --warn: #F4B04A;
+  --crit: #FF6B5E;
+  --crit-bg: #2A1412;
+  color-scheme: dark;
+}
+
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 460px; margin: 0 auto; }
+.view { display: flex; flex-direction: column; gap: 16px; }
+
+/* Encabezados */
+.head { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.top { width: 100%; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.eyebrow { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+h1 { margin: 2px 0 0; font-family: var(--font-display); font-weight: 700; font-size: 1.75rem; line-height: 1.1; text-wrap: balance; }
+.chip { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--good); white-space: nowrap; }
+.subhead { display: flex; align-items: center; gap: 4px; margin-left: -10px; }
+.subhead h1 { margin: 0; font-size: 1.4rem; }
+
+.icon-btn { width: 44px; height: 44px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: transparent; color: var(--fg); cursor: pointer; }
+.icon-btn:active { background: var(--surface-2); }
+.top .icon-btn { margin: -4px -10px 0 0; }
+
+.menu-wrap { position: relative; flex: none; }
+.menu { position: absolute; right: 0; top: calc(100% + 2px); z-index: 20; min-width: 200px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); }
+.menu-item { display: block; width: 100%; min-height: 44px; padding: 10px 14px; border: 0; border-radius: 8px; background: transparent; color: var(--fg); font: inherit; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; }
+.menu-item:active { background: var(--surface-2); }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+.panel h2 { margin: 0 0 12px; font-family: var(--font-display); font-weight: 500; font-size: 1.05rem; }
+
+/* Batería */
+.gauge { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; transition: background-color .3s, border-color .3s; }
+.gauge.is-ringing { background: var(--crit-bg); border-color: var(--crit); }
+.cell-col { display: flex; flex-direction: column; align-items: center; padding-inline: 12px; }
+.terminal { width: 36px; height: 9px; background: var(--fg); border-radius: 4px 4px 0 0; }
+.cell-box { position: relative; --lim: 100; }
+.cell { position: relative; width: 104px; height: 200px; border: 3px solid var(--fg); border-radius: 14px; overflow: hidden; background: var(--surface-2); }
+.fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: var(--good); transition: height .6s ease, background-color .3s; }
+.fill[data-tone="warn"] { background: var(--warn); }
+.fill[data-tone="crit"] { background: var(--crit); animation: pulse 0.9s ease-in-out infinite alternate; }
+.limit-line { position: absolute; left: -12px; right: -12px; height: 0; border-top: 3px dashed var(--fg); bottom: calc(3px + (100% - 6px) * var(--lim) / 100); transform: translateY(1.5px); pointer-events: none; transition: bottom .3s ease; }
+@keyframes pulse { from { opacity: 1; } to { opacity: .55; } }
+
+.readout { min-width: 0; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.pct { font-family: var(--font-display); font-weight: 700; font-size: clamp(3.5rem, 19vw, 5rem); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.pct small { font-size: 0.45em; font-weight: 500; margin-left: 2px; color: var(--muted); }
+.plug { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.plug[data-on="1"] .dot { background: var(--good); }
+.status { margin: 0; font-size: 15px; font-weight: 500; text-wrap: balance; }
+.facts { margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+.facts li { font-variant-numeric: tabular-nums; }
+
+.actions { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
+
+.btn { font: inherit; font-weight: 600; font-size: 16px; border: 0; border-radius: 12px; padding: 14px 18px; min-height: 52px; cursor: pointer; background: var(--accent); color: var(--accent-fg); width: 100%; }
+.btn:active { filter: brightness(0.92); }
+.btn.ghost { background: transparent; color: var(--fg); border: 1.5px solid var(--line); }
+.btn.danger { background: var(--crit); color: #fff; font-size: 18px; min-height: 60px; }
+.btn.small { min-height: 44px; padding: 10px 14px; font-size: 15px; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.warn { border-color: var(--warn); }
+.warn p { margin: 0 0 12px; font-size: 14px; }
+
+/* Límite de carga */
+.limit-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.limit-head h2 { margin: 0; }
+.limit-value { font-family: var(--font-display); font-weight: 700; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 14px 0 6px; height: 28px; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.preset { font: inherit; font-weight: 600; font-size: 14px; padding: 8px 14px; min-height: 40px; border-radius: 999px; border: 1.5px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; font-variant-numeric: tabular-nums; }
+.preset[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+
+.notes { display: flex; flex-direction: column; gap: 14px; font-size: 14px; color: var(--muted); }
+.notes h2 { color: var(--fg); margin-bottom: 4px; font-size: 0.95rem; }
+.notes p { margin: 0; max-width: 65ch; }
+
+/* Configuración */
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+.row-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row-title { font-weight: 600; font-size: 15px; }
+.row-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.val { font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hint { margin: 0; font-size: 13px; color: var(--muted); }
+.hint.strong { color: var(--fg); font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.field { margin-top: 22px; display: flex; flex-direction: column; gap: 6px; }
+.field input[type="range"] { margin: 8px 0 2px; }
+.btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.test { margin-top: 22px; }
+
+.switch { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 999px; background: var(--line); cursor: pointer; transition: background-color .2s; }
+.switch::before { content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--muted); transition: transform .2s, background-color .2s; }
+.switch:checked { background: var(--accent); }
+.switch:checked::before { transform: translateX(20px); background: var(--accent-fg); }
+
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin-bottom: 10px; background: var(--surface-2); border-radius: 12px; }
+.seg label { position: relative; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 6px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); text-align: center; }
+.seg input:checked + span { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+.seg input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Dedicatoria */
+.tribute { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; padding: 14px 8px 4px; border: 0; background: none; color: var(--muted); font: inherit; text-align: center; cursor: pointer; }
+.tribute .flame { flex: none; color: var(--accent); }
+.tribute-label { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; }
+.tribute-name { display: block; margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 15px; color: var(--fg); }
+.tribute-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 20px; text-align: center; }
+.tribute-card .flame { color: var(--accent); }
+.tribute-card .eyebrow { margin-top: 2px; }
+.tribute-card .tribute-name { font-size: 1.5rem; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+.tribute-text { margin: 0; max-width: 32ch; font-size: 15px; color: var(--muted); text-wrap: balance; }
+
+/* Acerca de */
+.about-lead { margin: 0; font-size: 14px; color: var(--muted); max-width: 65ch; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 16px 0 0; font-size: 14px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+.kv > div { display: contents; }
+.kv dd[data-tone="good"] { color: var(--good); }
+.kv dd[data-tone="warn"] { color: var(--warn); }
+.kv dd[data-tone="crit"] { color: var(--crit); }
+.panel h2 + .kv { margin-top: 0; }
+.info-note { margin-top: 14px; }
+details.diag { padding: 0; }
+details.diag summary { padding: 16px 20px; cursor: pointer; font-family: var(--font-display); font-weight: 500; font-size: 1.05rem; }
+details.diag .diag-body { padding: 0 20px 20px; }
+details.diag .hint { margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+details.diag pre { margin: 0; font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; max-height: 45vh; overflow: auto; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fill, .gauge, .limit-line, .switch, .switch::before { transition: none; }
+  .fill[data-tone="crit"] { animation: none; }
+}
+@media (max-width: 380px) {
+  .gauge { gap: 16px; }
+  .cell { width: 88px; height: 176px; }
+  .btn-row { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <!-- ============ Vista principal ============ -->
+  <div id="viewMain" class="view">
+    <header class="head">
+      <div class="top">
+        <div>
+          <p class="eyebrow">Alarma de carga</p>
+          <h1>Guardián de Batería</h1>
+        </div>
+        <div class="menu-wrap">
+          <button id="kebab" class="icon-btn" type="button" aria-label="Más opciones" aria-haspopup="menu" aria-expanded="false">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg>
+          </button>
+          <div id="menu" class="menu" role="menu" aria-label="Más opciones" hidden>
+            <button class="menu-item" type="button" role="menuitem" data-go="settings">Configuración</button>
+            <button class="menu-item" type="button" role="menuitem" data-go="about">Acerca de</button>
+          </div>
+        </div>
+      </div>
+      <span class="chip">Batería real</span>
+    </header>
+
+    <section id="gauge" class="panel gauge" aria-label="Estado de la batería">
+      <div class="cell-col">
+        <div class="terminal"></div>
+        <div id="cellBox" class="cell-box">
+          <div class="cell"><div id="fill" class="fill" data-tone="good"></div></div>
+          <div class="limit-line" title="Tu límite de carga"></div>
+        </div>
+      </div>
+
+      <div class="readout">
+        <div class="pct"><span id="pct">–</span><small>%</small></div>
+        <div id="plug" class="plug" data-on="0"><span class="dot"></span><span id="plugText">Sin datos</span></div>
+        <p id="status" class="status" aria-live="polite">Leyendo el nivel de batería.</p>
+        <ul class="facts">
+          <li id="factLimit">Límite 100% (línea punteada)</li>
+          <li id="factTime" hidden></li>
+        </ul>
+      </div>
+
+      <div class="actions">
+        <button id="stop" class="btn danger" type="button" hidden>Detener alarma</button>
+        <button id="watch" class="btn" type="button" aria-pressed="false">Activar vigilancia</button>
+      </div>
+    </section>
+
+    <section id="warn" class="panel warn" hidden aria-live="polite">
+      <h2>La alarma puede fallar</h2>
+      <p id="warnText"></p>
+      <button id="allow" class="btn small" type="button" hidden>Permitir en segundo plano</button>
+    </section>
+
+    <section class="panel" aria-labelledby="limTitle">
+      <div class="limit-head">
+        <h2 id="limTitle">Límite de carga</h2>
+        <span id="limValue" class="limit-value">100%</span>
+      </div>
+      <input id="limit" type="range" min="50" max="100" step="1" value="100" aria-labelledby="limTitle">
+      <div class="presets" role="group" aria-label="Límites sugeridos">
+        <button class="preset" type="button" data-v="80">80%</button>
+        <button class="preset" type="button" data-v="90">90%</button>
+        <button class="preset" type="button" data-v="100">100%</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="infoTitle">
+      <h2 id="infoTitle">Información de la batería</h2>
+      <dl class="kv">
+        <div><dt>Estado</dt><dd id="infoStatus">–</dd></div>
+        <div><dt>Conexión</dt><dd id="infoPlug">–</dd></div>
+        <div><dt>Voltaje</dt><dd id="infoVolt">–</dd></div>
+        <div><dt>Temperatura</dt><dd id="infoTemp">–</dd></div>
+        <div><dt>Salud</dt><dd id="infoHealth">–</dd></div>
+        <div id="rowSoh" hidden><dt>Salud estimada</dt><dd id="infoSoh">–</dd></div>
+        <div id="rowCycles" hidden><dt>Ciclos de carga</dt><dd id="infoCycles">–</dd></div>
+        <div id="rowCurrent" hidden><dt id="infoCurrentLabel">Corriente</dt><dd id="infoCurrent">–</dd></div>
+        <div id="rowPower" hidden><dt>Potencia de carga</dt><dd id="infoPower">–</dd></div>
+        <div id="rowTech" hidden><dt>Tecnología</dt><dd id="infoTech">–</dd></div>
+      </dl>
+      <p class="hint info-note">Los valores los informa el teléfono y pueden variar entre modelos.</p>
+    </section>
+
+    <button id="tribute" class="tribute" type="button" aria-label="Ver la dedicatoria">
+      <span>
+        <span class="tribute-label">Dedicado a</span>
+        <span class="tribute-name js-name"></span>
+      </span>
+    </button>
+  </div>
+
+  <!-- ============ Configuración ============ -->
+  <div id="viewSettings" class="view" hidden>
+    <header class="subhead">
+      <button class="icon-btn" type="button" data-back aria-label="Volver">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <h1>Configuración</h1>
+    </header>
+
+    <section class="panel" aria-labelledby="setAlarm">
+      <h2 id="setAlarm">Alarma</h2>
+
+      <label class="row" for="repeat">
+        <span class="row-text">
+          <span class="row-title">Volver a sonar</span>
+          <span class="hint">Volver a sonar cada 2 minutos si el telefono continua conectado al cargador.</span>
+        </span>
+        <input id="repeat" class="switch" type="checkbox" role="switch">
+      </label>
+
+      <div class="field">
+        <div class="row-line">
+          <label class="row-title" for="volume">Volumen de la alarma</label>
+          <span id="volValue" class="val">100%</span>
+        </div>
+        <input id="volume" type="range" min="10" max="100" step="5" value="100">
+      </div>
+
+      <div class="field">
+        <span class="row-title">Sonido</span>
+        <p id="soundName" class="hint strong">Predeterminado del teléfono</p>
+        <div class="btn-row">
+          <button id="pickSys" class="btn ghost small" type="button">Sonidos del teléfono</button>
+          <button id="pickSong" class="btn ghost small" type="button">Elegir una canción</button>
+        </div>
+        <button id="resetSound" class="btn ghost small" type="button" hidden>Usar el sonido predeterminado</button>
+      </div>
+
+      <button id="test2" class="btn small test" type="button">Probar sonido</button>
+    </section>
+
+    <section class="panel" aria-labelledby="setLook">
+      <h2 id="setLook">Apariencia</h2>
+      <div class="seg" role="radiogroup" aria-label="Tema de la interfaz">
+        <label><input type="radio" name="theme" value="auto"><span>Automático</span></label>
+        <label><input type="radio" name="theme" value="light"><span>Claro</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Oscuro</span></label>
+      </div>
+      <p class="hint">Automático apariencia predeterminada del teléfono.</p>
+    </section>
+  </div>
+
+  <!-- ============ Acerca de ============ -->
+  <div id="viewAbout" class="view" hidden>
+    <header class="subhead">
+      <button class="icon-btn" type="button" data-back aria-label="Volver">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <h1>Acerca de</h1>
+    </header>
+
+    <section class="panel tribute-card" aria-label="Dedicatoria">
+      <p class="tribute-name js-name"></p>
+      <p id="tributeText" class="tribute-text"></p>
+    </section>
+
+    <section class="panel notes" aria-label="Consejos">
+      <div>
+        <h2>Cuidado de la batería</h2>
+        <p>Las baterías de iones de litio se desgastan más cuando pasan mucho tiempo cerca del 100% con el cargador conectado. Para el uso diario, se recomienda cargar hasta 80% o 90%. Cambie el límite en la pantalla principal.</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="aboutTitle">
+      <h2 id="aboutTitle">Guardián de Batería</h2>
+      <p class="about-lead">Te avisará con una alarma cuando la carga llegue al límite que elijas, para que el teléfono no pase demasiado tiempo conectado al cargador. Utilizamos el teléfono para todo cuídalo.</p>
+      <dl class="kv">
+        <dt>Versión</dt><dd id="verName">–</dd>
+        <dt>Compilación</dt><dd id="verBuild">–</dd>
+        <dt>Android</dt><dd id="verAndroid">–</dd>
+      </dl>
+    </section>
+
+    <details id="diag" class="panel diag">
+      <summary>Diagnóstico</summary>
+      <div class="diag-body">
+        <p id="beatLine" class="hint"></p>
+        <pre id="log">Sin eventos todavía.</pre>
+      </div>
+    </details>
+  </div>
+
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var A = window.Android; // puente hacia la app nativa
+
+  // Dedicatoria: cambia aquí el nombre o el texto y se actualiza en toda la app.
+  var HOMENAJE = {
+    nombre: 'L.A',
+    texto: 'Esta app está dedicada a una gran Persona y un gran Programador.'
+  };
+
+  var s = {
+    level: -1, charging: false, watching: false, ringing: false, limit: 100, repeat: true,
+    chargeMs: -1, beatAgo: -1, exempt: true, log: '', info: {},
+    theme: 'auto', volume: 100, soundName: '', version: '', build: 0, android: ''
+  };
+  var view = 'main';
+
+  /* ---------- Datos ---------- */
+  function pull() {
+    try { s = JSON.parse(A.getState()); } catch (e) {}
+    render();
+  }
+  function atLimit() { return s.level >= 0 && s.charging && s.level >= s.limit; }
+  function fmtTime(ms) {
+    var m = Math.round(ms / 60000);
+    if (m < 1) return 'menos de 1 min';
+    if (m < 60) return m + ' min';
+    var h = Math.floor(m / 60), r = m % 60;
+    return h + ' h' + (r ? ' ' + r + ' min' : '');
+  }
+  function describe() {
+    if (s.level < 0) return 'Leyendo el nivel de batería.';
+    if (s.ringing) return 'Llegó a tu límite de ' + s.limit + '%. Desconecta el cargador.';
+    if (!s.watching) return 'La vigilancia está apagada. Actívala para que suene la alarma.';
+    if (!s.charging) return 'Vigilando. Conecta el cargador para empezar.';
+    if (atLimit()) return 'Límite alcanzado. Alarma silenciada' + (s.repeat ? ', volverá a sonar en 2 minutos.' : '.');
+    return 'Cargando. Faltan ' + (s.limit - s.level) + '% para tu límite.';
+  }
+
+  /* ---------- Información de la batería ---------- */
+  var HEALTH = { 1: 'Desconocida', 2: 'Buena', 3: 'Sobrecalentada', 4: 'Dañada', 5: 'Sobrevoltaje', 6: 'Falla del sistema', 7: 'Fría' };
+  var STATUS = { 1: 'Desconocido', 2: 'Cargando', 3: 'Descargando', 4: 'Sin cargar', 5: 'Completa' };
+  function num(n, d) {
+    try { return n.toLocaleString('es', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+    catch (e) { return n.toFixed(d); }
+  }
+  function setDd(id, text, tone) {
+    var el = $(id);
+    el.textContent = text;
+    if (tone) { el.dataset.tone = tone; } else { delete el.dataset.tone; }
+  }
+  function renderInfo() {
+    var i = s.info || {};
+    setDd('infoStatus', STATUS[i.status] || '–');
+
+    var plug = i.plugged || 0, conn = [];
+    if (plug & 1) { conn.push('Cargador'); }
+    if (plug & 2) { conn.push('USB'); }
+    if (plug & 4) { conn.push('Inalámbrica'); }
+    if (plug & 8) { conn.push('Base'); }
+    setDd('infoPlug', conn.length ? conn.join(' + ') : 'Sin cargador');
+
+    setDd('infoVolt', i.voltage > 0 ? num(i.voltage / 1000, 2) + ' V' : '–');
+
+    if (typeof i.temp === 'number' && i.temp > -1000) {
+      var c = i.temp / 10, tone = '', note = '';
+      if (c >= 45) { tone = 'crit'; note = ' · Muy alta'; }
+      else if (c >= 40) { tone = 'warn'; note = ' · Alta'; }
+      else if (c <= 0) { tone = 'warn'; note = ' · Muy baja'; }
+      setDd('infoTemp', num(c, 1) + ' °C' + note, tone);
+    } else { setDd('infoTemp', '–'); }
+
+    var h = i.health;
+    setDd('infoHealth', HEALTH[h] || '–', h === 2 ? 'good' : (h === 7 ? 'warn' : (h >= 3 && h <= 6 ? 'crit' : '')));
+
+    // Filas que solo aparecen si el teléfono entrega el dato.
+    $('rowSoh').hidden = !(i.soh >= 1);
+    if (i.soh >= 1) { setDd('infoSoh', i.soh + '%'); }
+    $('rowCycles').hidden = !(i.cycles > 0);
+    if (i.cycles > 0) { setDd('infoCycles', String(i.cycles)); }
+
+    var hasCur = i.currentMa > 0;
+    $('rowCurrent').hidden = !hasCur;
+    if (hasCur) {
+      $('infoCurrentLabel').textContent = plug ? 'Corriente de carga' : 'Consumo actual';
+      setDd('infoCurrent', Math.round(i.currentMa) + ' mA');
+    }
+    var showPower = hasCur && i.status === 2 && i.voltage > 0;
+    $('rowPower').hidden = !showPower;
+    if (showPower) { setDd('infoPower', num((i.voltage / 1000) * (i.currentMa / 1000), 1) + ' W'); }
+
+    $('rowTech').hidden = !i.tech;
+    if (i.tech) { setDd('infoTech', i.tech); }
+  }
+
+  /* ---------- Dibujo ---------- */
+  function render() {
+    // Tema
+    var root = document.documentElement;
+    if (s.theme === 'light' || s.theme === 'dark') { root.setAttribute('data-theme', s.theme); }
+    else { root.removeAttribute('data-theme'); }
+
+    // Batería
+    var lv = s.level;
+    $('pct').textContent = lv < 0 ? '–' : lv;
+    $('fill').style.height = (lv < 0 ? 0 : lv) + '%';
+    $('fill').dataset.tone = s.ringing ? 'crit' : ((lv >= 0 && lv <= 20 && !s.charging) ? 'warn' : 'good');
+    $('cellBox').style.setProperty('--lim', s.limit);
+    $('gauge').classList.toggle('is-ringing', !!s.ringing);
+
+    $('plug').dataset.on = s.charging ? '1' : '0';
+    $('plugText').textContent = lv < 0 ? 'Sin datos' : (s.charging ? 'Cargando' : 'Sin cargador');
+    $('status').textContent = describe();
+    $('factLimit').textContent = 'Límite ' + s.limit + '% (línea punteada)';
+
+    var ft = $('factTime');
+    if (s.charging && s.chargeMs > 0) {
+      ft.hidden = false;
+      ft.textContent = 'Carga completa en ' + fmtTime(s.chargeMs);
+    } else { ft.hidden = true; }
+
+    var needAllow = s.watching && !s.exempt;
+    var stale = s.watching && s.beatAgo > 90000;
+    $('warn').hidden = !(needAllow || stale);
+    $('allow').hidden = !needAllow;
+    $('warnText').textContent = stale
+      ? 'La vigilancia dejó de responder hace más de un minuto. Android la pudo cerrar. Abre esta pantalla de nuevo para reiniciarla y permite la app en segundo plano.'
+      : 'Android puede cerrar la vigilancia al bloquear la pantalla o usar otras apps. Permite que la app siga en segundo plano para que la alarma suene siempre.';
+
+    var w = $('watch');
+    w.textContent = s.watching ? 'Apagar vigilancia' : 'Activar vigilancia';
+    w.setAttribute('aria-pressed', s.watching ? 'true' : 'false');
+    w.className = s.watching ? 'btn ghost' : 'btn';
+    $('stop').hidden = !s.ringing;
+
+    // Límite
+    $('limValue').textContent = s.limit + '%';
+    if (document.activeElement !== $('limit')) { $('limit').value = s.limit; }
+    var pre = document.querySelectorAll('.preset');
+    for (var i = 0; i < pre.length; i++) {
+      pre[i].setAttribute('aria-pressed', String(parseInt(pre[i].dataset.v, 10) === s.limit));
+    }
+
+    renderInfo();
+
+    // Configuración
+    $('repeat').checked = !!s.repeat;
+    $('volValue').textContent = s.volume + '%';
+    if (document.activeElement !== $('volume')) { $('volume').value = s.volume; }
+    var custom = !!s.soundName;
+    $('soundName').textContent = custom ? s.soundName : 'Predeterminado del teléfono';
+    $('resetSound').hidden = !custom;
+    var radios = document.querySelectorAll('input[name="theme"]');
+    for (var j = 0; j < radios.length; j++) { radios[j].checked = radios[j].value === s.theme; }
+
+    // Acerca de
+    $('verName').textContent = s.version || '–';
+    $('verBuild').textContent = s.build || '–';
+    $('verAndroid').textContent = s.android || '–';
+    $('beatLine').textContent = 'Última revisión del servicio: ' +
+      (s.beatAgo >= 0 ? 'hace ' + Math.round(s.beatAgo / 1000) + ' s' : 'sin datos');
+    var lg = $('log');
+    var logText = s.log ? s.log : 'Sin eventos todavía.';
+    if (lg.textContent !== logText) {
+      lg.textContent = logText;
+      lg.scrollTop = lg.scrollHeight;
+    }
+  }
+
+  /* ---------- Navegación ---------- */
+  function closeMenu() {
+    $('menu').hidden = true;
+    $('kebab').setAttribute('aria-expanded', 'false');
+  }
+  function openMenu() {
+    $('menu').hidden = false;
+    $('kebab').setAttribute('aria-expanded', 'true');
+    var first = $('menu').querySelector('button');
+    if (first) { first.focus(); }
+  }
+  function show(v) {
+    view = v;
+    closeMenu();
+    $('viewMain').hidden = v !== 'main';
+    $('viewSettings').hidden = v !== 'settings';
+    $('viewAbout').hidden = v !== 'about';
+    window.scrollTo(0, 0);
+  }
+  // La app nativa lo llama al pulsar Atrás. Devuelve true si cerró algo.
+  window.__back = function () {
+    if (!$('menu').hidden) { closeMenu(); return true; }
+    if (view !== 'main') { show('main'); return true; }
+    return false;
+  };
+
+  $('kebab').addEventListener('click', function (e) {
+    e.stopPropagation();
+    if ($('menu').hidden) { openMenu(); } else { closeMenu(); }
+  });
+  document.addEventListener('click', function (e) {
+    if (!$('menu').hidden && !$('menu').contains(e.target)) { closeMenu(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closeMenu(); }
+  });
+  var items = document.querySelectorAll('[data-go]');
+  for (var a = 0; a < items.length; a++) {
+    items[a].addEventListener('click', function (e) { show(e.currentTarget.dataset.go); });
+  }
+  var backs = document.querySelectorAll('[data-back]');
+  for (var b = 0; b < backs.length; b++) {
+    backs[b].addEventListener('click', function () { show('main'); });
+  }
+  $('tribute').addEventListener('click', function () { show('about'); });
+
+  /* ---------- Acciones ---------- */
+  function setLimit(v) {
+    v = Math.min(100, Math.max(50, v));
+    s.limit = v;
+    try { A.setLimit(v); } catch (e) {}
+    render();
+  }
+  $('watch').addEventListener('click', function () {
+    try { A.toggleWatching(); } catch (e) {}
+    setTimeout(pull, 300);
+  });
+  $('stop').addEventListener('click', function () {
+    try { A.dismiss(); } catch (e) {}
+    s.ringing = false;
+    render();
+    setTimeout(pull, 400);
+  });
+  $('allow').addEventListener('click', function () { try { A.openBatterySettings(); } catch (e) {} });
+  $('test2').addEventListener('click', function () { try { A.testSound(); } catch (e) {} });
+  $('limit').addEventListener('input', function (e) { setLimit(parseInt(e.target.value, 10)); });
+  var presets = document.querySelectorAll('.preset');
+  for (var p = 0; p < presets.length; p++) {
+    presets[p].addEventListener('click', function (e) { setLimit(parseInt(e.currentTarget.dataset.v, 10)); });
+  }
+
+  $('repeat').addEventListener('change', function (e) {
+    s.repeat = e.target.checked;
+    try { A.setRepeat(s.repeat); } catch (err) {}
+    render();
+  });
+  $('volume').addEventListener('input', function (e) {
+    s.volume = parseInt(e.target.value, 10);
+    try { A.setVolume(s.volume); } catch (err) {}
+    render();
+  });
+  $('pickSys').addEventListener('click', function () { try { A.pickSystemSound(); } catch (e) {} });
+  $('pickSong').addEventListener('click', function () { try { A.pickSong(); } catch (e) {} });
+  $('resetSound').addEventListener('click', function () {
+    try { A.resetSound(); } catch (e) {}
+    s.soundName = '';
+    render();
+  });
+  var radios = document.querySelectorAll('input[name="theme"]');
+  for (var r = 0; r < radios.length; r++) {
+    radios[r].addEventListener('change', function (e) {
+      if (!e.target.checked) { return; }
+      s.theme = e.target.value;
+      try { A.setTheme(s.theme); } catch (err) {}
+      render();
+    });
+  }
+
+  /* ---------- Inicio ---------- */
+  var names = document.querySelectorAll('.js-name');
+  for (var n = 0; n < names.length; n++) { names[n].textContent = HOMENAJE.nombre; }
+  $('tributeText').textContent = HOMENAJE.texto;
+
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) pull(); });
+  setInterval(pull, 1000);
+  render();
+  pull();
+})();
+</script>
+</body>
+</html>
